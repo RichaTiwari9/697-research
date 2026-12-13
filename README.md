@@ -41,19 +41,3 @@ Tested on a few photos from the lab's demo, the app's totals closely matched the
 | `build.py` | Rebuilds `index.html` from `src/`. |
 | `tests/` | Node scripts that run `leafcore.js` on photos (`run.js`) and on synthetic images of known area (`synth.js`). |
 
-## Building and testing
-
-```bash
-python3 build.py                 # rebuild index.html after editing src/
-cd tests && npm install
-node synth.js                    # accuracy on synthetic leaves of known area
-node run.js photo1.jpg photo2.png   # measure photos; writes *_overlay.png next to each
-```
-
-To deploy, upload `index.html` to any static host (Netlify, GitHub Pages and so on). The webcam needs the page served over https.
-
-## Next steps
-
-- Validate on a larger set of full-resolution photos from different years and sites.
-- Read the site and date automatically from the Drive folder names (`<year>/<Month Day> <Site>`).
-- Analyse leaf area by species, site and year.
