@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leaf area</title>
+<meta name="claude:search" content="A browser tool that measures leaf area from photos of leaves laid on white paper beside an orange coin envelope used as the size reference. Take or upload photos, the tool finds the envelope for scale, thresholds the leaves and sums every piece in square centimetres. Review each photo with an outline overlay, adjust the threshold, crop or scale, then export a CSV. Similar to Easy Leaf Area or LeafByte.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#f6f7f2,#0d1a13);--panel:light-dark(#ffffff,#13241a);--ink:light-dark(#10231a,#e6efe8);--mute:light-dark(#53665a,#9db3a5);
+--line:light-dark(#d9e0d6,#284234);--band:#123d2a;--bandink:#f2f7f1;--acc:#f08a1c;--leaf:#e0115f;--warn:light-dark(#9a4a00,#ffb366);--ok:light-dark(#1d7a3e,#6fd394)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,48px)}
+h2{font-size:20px;margin-bottom:12px}
+.band{padding:clamp(20px,3vw,36px) max(4vw,16px)}
+header{background:var(--band);color:var(--bandink)}
+header p{margin:8px 0 18px;max-width:68ch;color:#cfe0d4}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button,.btn{font:600 15px "Red Hat Text",system-ui,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+button:focus-visible,.btn:focus-within,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+header .btn{background:var(--acc);border-color:var(--acc);color:#1d1200}
+header .btn.alt{background:transparent;color:var(--bandink);border-color:#5d8a71}
+.btn input{position:absolute;width:1px;height:1px;opacity:0}
+button.on{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.5;cursor:default}
+input,select{font:16px "Red Hat Text",system-ui,sans-serif;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);width:100%}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--acc)}
+label{display:block;font-size:14px;color:var(--mute)}
+details.set{margin-top:14px;max-width:900px}
+details.set summary{cursor:pointer;color:#cfe0d4;min-height:44px;display:flex;align-items:center}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));padding:12px 0}
+details.set label{color:#cfe0d4}
+main{display:grid;gap:20px;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);align-items:start}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.stage{background:#222;border-radius:10px;overflow:auto;max-height:72vh;display:grid;place-items:center;min-height:200px}
+.wrap{position:relative;margin:auto}
+.wrap canvas{display:block;width:100%;height:auto}
+.wrap canvas+canvas{position:absolute;inset:0}
+.zoom{display:flex;gap:6px;align-items:center;margin-top:8px}
+.zoom button{min-width:44px;justify-content:center;padding:0 12px}
+.zoom span{font-size:14px;color:var(--mute);min-width:4.5em;text-align:center}
+.hint{font-size:14px;color:var(--mute);margin:8px 0 0}
+.big{font:700 clamp(40px,7vw,64px)/1 "Red Hat Display",system-ui,sans-serif;color:var(--leaf)}
+.big small{font-size:20px;color:var(--mute);font-weight:600}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:14px 0}
+.facts div{border-top:2px solid var(--line);padding-top:6px}
+.facts b{display:block;font-size:20px}
+.facts span{font-size:13px;color:var(--mute)}
+ul.flags{margin:10px 0;padding:0;list-style:none}
+ul.flags li{color:var(--warn);font-size:14px;padding:6px 10px;border-left:3px solid var(--warn);margin-bottom:6px;background:light-dark(#fff4e8,#2a1e10)}
+.pieces{font-size:14px;color:var(--mute)}
+.ctl{margin-top:14px;display:grid;gap:12px}
+.ctl .grid{padding:0}
+section.results{margin-top:20px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+th{color:var(--mute);font-weight:600}
+tr.sel{background:light-dark(#fdeee0,#2b2213)}
+tbody tr{cursor:pointer}
+td img{width:56px;height:42px;object-fit:cover;border-radius:4px;display:block}
+td.num{font-variant-numeric:tabular-nums;font-weight:600}
+.st{font-size:13px;font-weight:600}
+.st.w{color:var(--warn)}.st.k{color:var(--ok)}
+.empty{color:var(--mute);padding:24px 0}
+.note{font-size:13px;color:var(--mute)}
+.dz{outline:3px dashed var(--acc);outline-offset:-8px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;display:none;z-index:5}
+@media(max-width:600px){.facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header class="band">
+  <h1>Leaf area</h1>
+  <p>Photograph the leaves flat on white paper with the orange envelope beside them. The app uses the envelope's 8.9 cm long edge as the scale, picks the leaf threshold automatically, and adds up every leaf piece.</p>
+  <div class="row">
+    <button class="btn" id="bCam" type="button">Take photo</button><input id="cam" type="file" accept="image/*" capture="environment" hidden>
+    <label class="btn alt">Add photos<input id="files" type="file" accept="image/*" multiple></label>
+    <span id="prog" style="color:#cfe0d4;font-size:14px"></span>
+  </div>
+  <details class="set">
+    <summary>Settings</summary>
+    <div class="grid">
+      <div><label for="refLen">Envelope long edge (cm)</label><input id="refLen" type="number" step="0.1" min="0.5" value="8.9"></div>
+      <div><label for="refAsp">Envelope short / long</label><input id="refAsp" type="number" step="0.01" min="0.1" max="1" value="0.64"></div>
+      <div><label for="minA">Smallest piece (cm²)</label><input id="minA" type="number" step="0.01" min="0" value="0.01"></div>
+      <div><label for="maxS">Working size (px, long side)</label><select id="maxS"><option>1600</option><option selected>2000</option><option>3000</option><option>4000</option></select></div>
+    </div>
+    <p class="note" style="color:#cfe0d4">Settings apply to photos added after a change, and to the open photo when you press Re-measure. Bigger working sizes are slower but resolve thin leaf tips better.</p>
+  </details>
+</header>
+
+<div class="band">
+<main>
+  <div class="panel">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2 id="fname" style="margin:0;font-size:18px">No photo</h2>
+      <div class="row">
+        <button id="bCrop" title="Drag a rectangle around the leaves">Crop</button>
+        <button id="bScale" title="Click two ends of a known length">Set scale</button>
+        <button id="bView">Hide outline</button>
+      </div>
+    </div>
+    <div class="stage" id="stage"><div class="wrap" id="wrap"><canvas id="cv"></canvas><canvas id="ov"></canvas></div></div>
+    <div class="zoom"><button id="zOut" title="Zoom out" aria-label="Zoom out">&minus;</button><button id="zFit">Fit whole photo</button><button id="zIn" title="Zoom in" aria-label="Zoom in">+</button><span id="zV">Fit</span></div>
+    <p class="hint" id="hint">Pink = measured leaf. Orange box = envelope used for scale. Dashed line = area searched.</p>
+  </div>
+
+  <div class="panel">
+    <div class="big" id="total">–<small> cm²</small></div>
+    <div class="pieces" id="pieces"></div>
+    <div class="facts">
+      <div><b id="fPpc">–</b><span>px per cm</span></div>
+      <div><b id="fThr">–</b><span>threshold</span></div>
+      <div><b id="fAsp">–</b><span>envelope short/long</span></div>
+    </div>
+    <ul class="flags" id="flags"></ul>
+    <div class="ctl">
+      <div>
+        <label for="thr">Threshold adjustment <span id="thrV">0</span> (right = more of the leaf)</label>
+        <input id="thr" type="range" min="-60" max="60" step="1" value="0">
+      </div>
+      <div class="row">
+        <button id="mGray" class="on">Gray (standard)</button>
+        <button id="mColor">Greenness (shadows)</button>
+      </div>
+      <div class="grid">
+        <div><label for="sid">Sample / site</label><input id="sid" autocomplete="off"></div>
+        <div><label for="spp">Species</label><input id="spp" autocomplete="off"></div>
+        <div><label for="plot">Plot</label><input id="plot" autocomplete="off"></div>
+      </div>
+      <div class="row">
+        <button id="bApprove">Approve</button>
+        <button id="bReset">Reset this photo</button>
+        <button id="bRe">Re-measure</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<section class="results">
+  <div class="row" style="justify-content:space-between">
+    <h2>All photos</h2>
+    <div class="row">
+      <button id="bCsv">Download CSV</button>
+      <button id="bCopy">Copy CSV</button>
+      <button id="bClear">Clear list</button>
+    </div>
+  </div>
+  <p class="note" id="sampleNote">The first row is a sample photo from the lab's demo; measured by hand it came to 17.959 cm².</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th></th><th>Photo</th><th>Sample</th><th>Species</th><th>Plot</th><th>Pieces</th><th>Area cm²</th><th>Status</th></tr></thead>
+    <tbody id="tb"></tbody>
+  </table></div>
+</section>
+</div>
+<div id="toast"></div>
+
+<script id="core">
+/*LEAFCORE*/
+</script>
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const SAMPLE = "data:image/jpeg;base64,/*SAMPLE*/";
+const photos = [];          // {id, name, src (File|url), thumb, opts, meta, res (no labels), status}
+let cur = null, curImg = null, curRes = null, tool = null, showOv = true, drag = null, seq = 0;
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const toast = (t) => { const e = $('toast'); e.textContent = t; e.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', 2600); };
+const settings = () => ({ refLengthCm: +$('refLen').value || 8.9, refAspect: +$('refAsp').value || 0, minAreaCm2: +$('minA').value || 0, maxSide: +$('maxS').value });
+try { const s = JSON.parse(localStorage.getItem('leafarea.settings') || '{}'); for (const k of ['refLen','refAsp','minA','maxS']) if (s[k] != null) $(k).value = s[k]; } catch (e) {}
+for (const k of ['refLen','refAsp','minA','maxS']) $(k).addEventListener('change', () => { try { localStorage.setItem('leafarea.settings', JSON.stringify(Object.fromEntries(['refLen','refAsp','minA','maxS'].map(k => [k, $(k).value])))); } catch (e) {} });
+
+// ---- worker (falls back to the main thread) ----
+let worker = null;
+try {
+  const code = $('core').textContent + `\nself.onmessage=(e)=>{const{id,img,opts}=e.data;try{const r=LeafCore.analyze(img,opts);self.postMessage({id,r},[r.labels.buffer]);}catch(err){self.postMessage({id,err:String(err)});}};`;
+  worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+} catch (e) { worker = null; }
+const pending = new Map(); let jid = 0;
+if (worker) worker.onmessage = (e) => { const p = pending.get(e.data.id); pending.delete(e.data.id); e.data.err ? p.rej(new Error(e.data.err)) : p.res(e.data.r); };
+function runCore(img, opts) {
+  if (!worker) return Promise.resolve(LeafCore.analyze(img, opts));
+  return new Promise((res, rej) => { const id = ++jid; pending.set(id, { res, rej }); const copy = { width: img.width, height: img.height, data: new Uint8ClampedArray(img.data) }; worker.postMessage({ id, img: copy, opts }, [copy.data.buffer]); });
+}
+
+// ---- image loading ----
+async function decode(src, maxSide) {
+  let bmp, ow, oh;
+  if (typeof src === 'string') { const im = new Image(); im.src = src; await im.decode(); bmp = im; ow = im.naturalWidth; oh = im.naturalHeight; }
+  else { try { bmp = await createImageBitmap(src, { imageOrientation: 'from-image' }); } catch (e) { const u = URL.createObjectURL(src); const im = new Image(); im.src = u; await im.decode(); bmp = im; } ow = bmp.width || bmp.naturalWidth; oh = bmp.height || bmp.naturalHeight; }
+  const k = Math.min(1, maxSide / Math.max(ow, oh)), w = Math.round(ow * k), h = Math.round(oh * k);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bmp, 0, 0, w, h);
+  const t = document.createElement('canvas'); const tk = 112 / Math.max(w, h); t.width = Math.round(w * tk); t.height = Math.round(h * tk); t.getContext('2d').drawImage(c, 0, 0, t.width, t.height);
+  return { canvas: c, data: x.getImageData(0, 0, w, h), ow, oh, thumb: t.toDataURL('image/jpeg', 0.7) };
+}
+
+function coreOpts(p) { const s = p.settings; return { refLengthCm: s.refLengthCm, refAspect: s.refAspect, minAreaCm2: s.minAreaCm2, ...p.opts }; }
+
+async function measure(p, keepImage) {
+  const img = await decode(p.src, p.settings.maxSide);
+  p.thumb = img.thumb; p.size = [img.ow, img.oh, img.data.width, img.data.height];
+  const r = await runCore(img.data, coreOpts(p));
+  p.res = { ...r, labels: undefined };
+  if (p.status !== 'approved') p.status = r.flags.length ? 'check' : 'ok';
+  if (keepImage) { curImg = img; curRes = r; }
+  return r;
+}
+
+async function addPhotos(list) {
+  const items = [...list].map(f => ({ id: ++seq, name: f.name || 'photo.jpg', src: f, opts: {}, meta: guessMeta(f.name || ''), settings: settings(), status: 'queued' }));
+  photos.push(...items); render();
+  for (let i = 0; i < items.length; i++) {
+    $('prog').textContent = `Measuring ${i + 1} of ${items.length}…`;
+    try { await measure(items[i], false); } catch (e) { items[i].status = 'error'; items[i].err = String(e.message || e); }
+    render();
+    if (i === 0) select(items[0].id);
+  }
+  $('prog').textContent = items.length ? `Measured ${items.length} photo${items.length > 1 ? 's' : ''}` : '';
+}
+function guessMeta(n) { return { sid: '', spp: '', plot: '' }; }
+
+// ---- view ----
+async function select(id) {
+  const p = photos.find(q => q.id === id); if (!p) return;
+  cur = p; tool = null; setTool(); zoom = 1;
+  $('fname').textContent = p.name;
+  $('thr').value = p.opts.thresholdOffset || 0; $('thrV').textContent = $('thr').value;
+  $('mGray').classList.toggle('on', (p.opts.mode || 'gray') === 'gray'); $('mColor').classList.toggle('on', p.opts.mode === 'color');
+  $('sid').value = p.meta.sid; $('spp').value = p.meta.spp; $('plot').value = p.meta.plot;
+  render();
+  try { await measure(p, true); } catch (e) { toast('Could not read this photo. HEIC photos may need converting to JPEG.'); return; }
+  if (cur !== p) return;
+  draw(); show(); render();
+}
+
+function draw() {
+  if (!curImg) return;
+  const cv = $('cv'), ov = $('ov'), { width: w, height: h } = curImg.data;
+  cv.width = ov.width = w; cv.height = ov.height = h;
+  cv.getContext('2d').drawImage(curImg.canvas, 0, 0); layout();
+  const x = ov.getContext('2d'); x.clearRect(0, 0, w, h);
+  if (!showOv || !curRes) return;
+  const id = x.createImageData(w, h), L = curRes.labels;
+  for (let i = 0; i < L.length; i++) if (L[i]) { const j = i * 4; id.data[j] = 224; id.data[j + 1] = 17; id.data[j + 2] = 95; id.data[j + 3] = 170; }
+  x.putImageData(id, 0, 0);
+  const lw = Math.max(2, w / 500);
+  if (curRes.roiPoly) { x.setLineDash([lw * 4, lw * 3]); x.strokeStyle = '#ffffff'; x.lineWidth = lw; x.beginPath(); curRes.roiPoly.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); x.stroke(); x.setLineDash([]); }
+  const e = curRes.envelope;
+  if (e && !cur.opts.pxPerCm) {
+    x.strokeStyle = '#f08a1c'; x.lineWidth = lw * 1.5; x.beginPath(); e.corners.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); x.stroke();
+    const c = e.corners, d01 = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]), d12 = Math.hypot(c[2][0] - c[1][0], c[2][1] - c[1][1]);
+    const [p, q] = d01 >= d12 ? [c[0], c[1]] : [c[1], c[2]];
+    x.lineWidth = lw * 3; x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.stroke();
+    x.font = `600 ${Math.round(w / 45)}px Red Hat Text, sans-serif`; x.fillStyle = '#f08a1c'; x.strokeStyle = 'rgba(0,0,0,.6)'; x.lineWidth = lw * 1.5;
+    const t = `${cur.settings.refLengthCm} cm`, tx = (p[0] + q[0]) / 2 + w / 80, ty = (p[1] + q[1]) / 2;
+    x.strokeText(t, tx, ty); x.fillText(t, tx, ty);
+  }
+  if (cur.opts.scaleLine) { const [a, b] = cur.opts.scaleLine; x.strokeStyle = '#f08a1c'; x.lineWidth = lw * 3; x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); }
+  if (drag && drag.kind === 'crop') { x.strokeStyle = '#f08a1c'; x.lineWidth = lw * 1.5; x.strokeRect(drag.x0, drag.y0, drag.x1 - drag.x0, drag.y1 - drag.y0); }
+}
+
+function show() {
+  const r = cur && cur.res;
+  $('total').innerHTML = r && r.totalCm2 != null ? `${r.totalCm2.toFixed(3)}<small> cm²</small>` : '–<small> cm²</small>';
+  $('pieces').textContent = r ? (r.nPieces ? `${r.nPieces} piece${r.nPieces > 1 ? 's' : ''}: ` + r.pieces.map(p => p.areaCm2 != null ? p.areaCm2.toFixed(3) : '?').join(' + ') + ' cm²' : 'No pieces') : '';
+  $('fPpc').textContent = r && r.pxPerCm ? r.pxPerCm.toFixed(2) : '–';
+  $('fThr').textContent = r ? `${r.threshold}${r.threshold !== r.autoThreshold ? ` (auto ${r.autoThreshold})` : ''}` : '–';
+  $('fAsp').textContent = r && r.envelope && !cur.opts.pxPerCm ? r.envelope.aspect.toFixed(2) : (cur && cur.opts.pxPerCm ? 'manual' : '–');
+  $('flags').innerHTML = r ? r.flags.map(f => `<li>${esc(f)}</li>`).join('') : '';
+  $('bApprove').textContent = cur && cur.status === 'approved' ? 'Approved' : 'Approve';
+  $('bApprove').classList.toggle('on', !!cur && cur.status === 'approved');
+}
+
+function render() {
+  const tb = $('tb');
+  if (!photos.length) { tb.innerHTML = `<tr><td colspan="8" class="empty">No photos yet. Take a photo or add some from your computer.</td></tr>`; return; }
+  tb.innerHTML = photos.map(p => {
+    const st = { queued: ['Queued', ''], ok: ['Looks fine', 'k'], check: ['Check', 'w'], approved: ['Approved', 'k'], error: ['Could not read', 'w'] }[p.status] || ['', ''];
+    const a = p.res && p.res.totalCm2 != null ? p.res.totalCm2.toFixed(3) : '–';
+    return `<tr data-id="${p.id}" class="${cur && cur.id === p.id ? 'sel' : ''}"><td>${p.thumb ? `<img alt="" src="${p.thumb}">` : ''}</td><td>${esc(p.name)}</td><td>${esc(p.meta.sid)}</td><td>${esc(p.meta.spp)}</td><td>${esc(p.meta.plot)}</td><td>${p.res ? p.res.nPieces : '–'}</td><td class="num">${a}</td><td><span class="st ${st[1]}">${st[0]}</span></td></tr>`;
+  }).join('');
+}
+
+$('tb').addEventListener('click', (e) => { const tr = e.target.closest('tr[data-id]'); if (tr) select(+tr.dataset.id); });
+
+async function remeasure() {
+  if (!cur) return;
+  const p = cur;
+  const r = await runCore(curImg.data, coreOpts(p));
+  if (cur !== p) return;
+  curRes = r; p.res = { ...r, labels: undefined };
+  if (p.status !== 'approved') p.status = r.flags.length ? 'check' : 'ok';
+  draw(); show(); render();
+}
+let tq = null;
+$('thr').addEventListener('input', () => { $('thrV').textContent = $('thr').value; if (!cur) return; cur.opts.thresholdOffset = +$('thr').value; clearTimeout(tq); tq = setTimeout(remeasure, 120); });
+const setMode = (m) => { if (!cur) return; cur.opts.mode = m; $('mGray').classList.toggle('on', m === 'gray'); $('mColor').classList.toggle('on', m === 'color'); remeasure(); };
+$('mGray').addEventListener('click', () => setMode('gray'));
+$('mColor').addEventListener('click', () => setMode('color'));
+for (const k of ['sid', 'spp', 'plot']) $(k).addEventListener('input', () => { if (cur) { cur.meta[k] = $(k).value; render(); } });
+$('bApprove').addEventListener('click', () => { if (!cur) return; cur.status = cur.status === 'approved' ? (cur.res && cur.res.flags.length ? 'check' : 'ok') : 'approved'; show(); render();
+  if (cur.status === 'approved') { const i = photos.indexOf(cur), n = photos.slice(i + 1).find(q => q.status !== 'approved'); if (n) select(n.id); } });
+$('bReset').addEventListener('click', () => { if (!cur) return; cur.opts = {}; cur.settings = settings(); $('thr').value = 0; $('thrV').textContent = '0'; setMode('gray'); });
+$('bRe').addEventListener('click', async () => { if (!cur) return; const s = settings(); const resize = s.maxSide !== cur.settings.maxSide; cur.settings = s; if (resize) select(cur.id); else remeasure(); });
+$('bView').addEventListener('click', () => { showOv = !showOv; $('bView').textContent = showOv ? 'Hide outline' : 'Show outline'; draw(); });
+
+// ---- crop and manual scale ----
+function setTool() { $('ov').style.touchAction = tool ? 'none' : 'auto'; $('bCrop').classList.toggle('on', tool === 'crop'); $('bScale').classList.toggle('on', tool === 'scale');
+  $('hint').textContent = tool === 'crop' ? 'Drag a rectangle around the leaves. Leave the envelope out.' : tool === 'scale' ? 'Drag a line along something of known length, such as the envelope\'s long edge.' : 'Pink = measured leaf. Orange box = envelope used for scale. Dashed line = area searched.'; }
+$('bCrop').addEventListener('click', () => { tool = tool === 'crop' ? null : 'crop'; setTool(); });
+$('bScale').addEventListener('click', () => { tool = tool === 'scale' ? null : 'scale'; setTool(); });
+const pt = (e) => { const r = $('ov').getBoundingClientRect(), W = $('ov').width, H = $('ov').height;
+  return [Math.max(0, Math.min(W, (e.clientX - r.left) / r.width * W)), Math.max(0, Math.min(H, (e.clientY - r.top) / r.height * H))]; };
+// ---- zoom: 1 = whole photo fits in the box; buttons and Ctrl/pinch-wheel zoom in for detail ----
+let zoom = 1;
+function layout() {
+  const cv = $('cv'), st = $('stage'); if (!cv.width) return;
+  const maxH = Math.max(200, window.innerHeight * 0.72 - 4), availW = st.clientWidth;
+  const fitW = Math.min(availW, maxH * cv.width / cv.height);
+  $('wrap').style.width = Math.round(fitW * zoom) + 'px';
+  $('zV').textContent = zoom === 1 ? 'Fit' : Math.round(zoom * 100) + '%';
+  $('zOut').disabled = zoom <= 1;
+}
+function setZoom(z, cx, cy) {
+  const st = $('stage'), old = zoom; zoom = Math.max(1, Math.min(8, z));
+  const fx = cx ?? st.clientWidth / 2, fy = cy ?? st.clientHeight / 2;
+  const sx = (st.scrollLeft + fx) / old, sy = (st.scrollTop + fy) / old;
+  layout(); st.scrollLeft = sx * zoom - fx; st.scrollTop = sy * zoom - fy;
+}
+$('zIn').addEventListener('click', () => setZoom(zoom * 1.5));
+$('zOut').addEventListener('click', () => setZoom(zoom / 1.5));
+$('zFit').addEventListener('click', () => setZoom(1));
+$('stage').addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const r = $('stage').getBoundingClientRect(); setZoom(zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+const stageRO = new ResizeObserver(layout); stageRO.observe($('stage'));
+window.addEventListener('resize', layout);
+$('ov').addEventListener('pointerdown', (e) => { if (!tool || !curImg) return; const [x, y] = pt(e); drag = { kind: tool, x0: x, y0: y, x1: x, y1: y }; $('ov').setPointerCapture(e.pointerId); });
+$('ov').addEventListener('pointermove', (e) => { if (!drag) return; const [x, y] = pt(e); drag.x1 = x; drag.y1 = y;
+  if (drag.kind === 'scale') cur.opts.scaleLine = [[drag.x0, drag.y0], [x, y]]; draw(); });
+$('ov').addEventListener('pointerup', () => {
+  if (!drag) return; const d = drag; drag = null;
+  if (d.kind === 'crop') { const x = Math.min(d.x0, d.x1), y = Math.min(d.y0, d.y1), w = Math.abs(d.x1 - d.x0), h = Math.abs(d.y1 - d.y0);
+    if (w > 10 && h > 10) cur.opts.roi = { x, y, w, h }; tool = null; setTool(); remeasure(); }
+  else { const len = Math.hypot(d.x1 - d.x0, d.y1 - d.y0); if (len < 10) { delete cur.opts.scaleLine; draw(); return; }
+    askLength(len); }
+});
+function askLength(len) {
+  const box = document.createElement('div'); box.className = 'panel'; box.style.cssText = 'position:fixed;left:50%;top:30%;transform:translateX(-50%);z-index:6;box-shadow:0 10px 40px rgba(0,0,0,.35);width:min(340px,90vw)';
+  box.innerHTML = `<label for="lenIn">How long is that line, in cm?</label><input id="lenIn" type="number" step="0.01" min="0.01" value="${esc(cur.settings.refLengthCm)}"><div class="row" style="margin-top:12px"><button id="lenOk">Use this scale</button><button id="lenNo">Cancel</button></div>`;
+  document.body.appendChild(box); $('lenIn').focus(); $('lenIn').select();
+  const done = (ok) => { const v = +$('lenIn').value; box.remove(); tool = null; setTool();
+    if (ok && v > 0) { cur.opts.pxPerCm = len / v; remeasure(); } else { delete cur.opts.scaleLine; draw(); } };
+  $('lenOk').addEventListener('click', () => done(true)); $('lenNo').addEventListener('click', () => done(false));
+  $('lenIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') done(true); if (e.key === 'Escape') done(false); });
+}
+
+// ---- export ----
+function csv() {
+  const head = ['file', 'sample', 'species', 'plot', 'n_pieces', 'total_area_cm2', 'piece_areas_cm2', 'px_per_cm', 'scale_source', 'threshold', 'auto_threshold', 'mode', 'envelope_short_long', 'manual_crop', 'status', 'flags', 'original_w', 'original_h', 'working_w', 'working_h'];
+  const q = (v) => { const s = String(v ?? ''); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const rows = photos.filter(p => p.res).map(p => { const r = p.res; return [p.name, p.meta.sid, p.meta.spp, p.meta.plot, r.nPieces, r.totalCm2 != null ? r.totalCm2.toFixed(4) : '', r.pieces.map(x => x.areaCm2 != null ? x.areaCm2.toFixed(4) : '').join(';'), r.pxPerCm ? r.pxPerCm.toFixed(3) : '', p.opts.pxPerCm ? 'manual' : 'envelope', r.threshold, r.autoThreshold, r.mode, r.envelope ? r.envelope.aspect.toFixed(3) : '', p.opts.roi ? 'yes' : 'no', p.status, r.flags.join(' | '), ...(p.size || [])].map(q).join(','); });
+  return [head.join(','), ...rows].join('\n');
+}
+$('bCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(csv()); toast('CSV copied'); } catch (e) { toast('Copy was blocked by the browser'); } });
+let dl = null; (async () => { try { if (window.claude && window.claude.use) dl = await window.claude.use('downloads'); } catch (e) { dl = null; } })();
+$('bCsv').addEventListener('click', async () => {
+  const name = `leaf_area_${new Date().toLocaleDateString('en-CA')}.csv`, data = csv();
+  if (dl) { try { await dl.save({ filename: name, data }); return; } catch (e) { /* fall through */ } }
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); toast('If nothing downloaded, use Copy CSV'); } catch (e) { toast('Download blocked; use Copy CSV'); }
+});
+$('bClear').addEventListener('click', () => { photos.length = 0; cur = null; curImg = null; curRes = null; const c = $('cv'); c.width = c.width; const o = $('ov'); o.width = o.width; $('fname').textContent = 'No photo'; show(); render(); $('sampleNote').style.display = 'none'; });
+
+// ---- inputs ----
+$('cam').addEventListener('change', (e) => { addPhotos(e.target.files); e.target.value = ''; });
+// Take photo: phones use their own camera app; laptops get a live camera view
+const phone = matchMedia('(pointer: coarse)').matches && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+$('bCam').addEventListener('click', async () => {
+  if (phone || !(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) { $('cam').click(); return; }
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 3840 }, height: { ideal: 2160 } }, audio: false }); }
+  catch (e) { toast('This browser blocked the camera here. Choose a photo instead, or open the page on a phone.'); $('files').click(); return; }
+  const box = document.createElement('div'); box.className = 'panel'; box.id = 'camBox';
+  box.style.cssText = 'position:fixed;inset:5vh 5vw auto;z-index:6;box-shadow:0 10px 40px rgba(0,0,0,.45);max-width:960px;margin:auto';
+  box.innerHTML = '<video id="camV" autoplay playsinline muted style="width:100%;border-radius:10px;background:#000;max-height:70vh"></video><p class="hint">Hold the camera straight above the paper so the leaves and the whole envelope are in view.</p><div class="row" style="margin-top:10px"><button id="camShot" class="on">Capture</button><button id="camNo">Cancel</button></div>';
+  document.body.appendChild(box);
+  const v = $('camV'); v.srcObject = stream;
+  const close = () => { stream.getTracks().forEach(tr => tr.stop()); box.remove(); };
+  $('camNo').addEventListener('click', close);
+  $('camShot').addEventListener('click', () => {
+    if (!v.videoWidth) { toast('Camera not ready yet'); return; }
+    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; c.getContext('2d').drawImage(v, 0, 0);
+    c.toBlob((b) => { close(); if (!b) { toast('Could not capture the photo'); return; }
+      const d = new Date(), pad = (n) => String(n).padStart(2, '0');
+      addPhotos([new File([b], `camera_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.jpg`, { type: 'image/jpeg' })]); }, 'image/jpeg', 0.92);
+  });
+});
+$('files').addEventListener('change', (e) => { addPhotos(e.target.files); e.target.value = ''; });
+document.addEventListener('dragover', (e) => { e.preventDefault(); document.body.classList.add('dz'); });
+document.addEventListener('dragleave', (e) => { if (!e.relatedTarget) document.body.classList.remove('dz'); });
+document.addEventListener('drop', (e) => { e.preventDefault(); document.body.classList.remove('dz'); const f = [...e.dataTransfer.files].filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|tiff?)$/i.test(f.name)); if (f.length) addPhotos(f); });
+
+// ---- start with the sample photo ----
+render();
+(async () => { const p = { id: ++seq, name: 'DSC04068.JPG (sample)', src: SAMPLE, opts: {}, meta: { sid: '', spp: 'Bro di', plot: '1A' }, settings: settings(), status: 'queued' }; photos.push(p); await select(p.id); })();
+}
+</script>
+</body>
+</html>

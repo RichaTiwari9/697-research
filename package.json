@@ -1,0 +1,13 @@
+{
+  "name": "leaf-area-tests",
+  "private": true,
+  "description": "Runs the measuring code from src/leafcore.js in Node",
+  "scripts": {
+    "photos": "node run.js",
+    "synthetic": "node synth.js"
+  },
+  "dependencies": {
+    "jpeg-js": "^0.4.4",
+    "pngjs": "^7.0.0"
+  }
+}
